@@ -1,0 +1,9 @@
+output "workload_identity_provider" {
+  description = "Set as the GitHub repository variable GCP_WIF_PROVIDER."
+  value       = google_iam_workload_identity_pool_provider.github.name
+}
+
+output "ci_service_account_email" {
+  description = "Set as the GitHub repository variable GCP_CI_SA."
+  value       = google_service_account.ci.email
+}

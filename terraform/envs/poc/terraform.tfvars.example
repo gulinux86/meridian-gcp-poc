@@ -1,0 +1,6 @@
+project_id           = "your-project-id"
+region               = "europe-west1"
+candidate_name       = "Your Full Name"
+github_repository_id = "123456789" # gh api repos/OWNER/REPO --jq .id
+state_bucket         = "your-project-id-tfstate"
+# image_tag is passed by the Makefile: -var image_tag=$(git rev-parse --short=7 HEAD)
