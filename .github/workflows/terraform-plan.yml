@@ -1,0 +1,70 @@
+name: terraform-plan
+
+# C9: plan on pull requests only. There is no apply job; the CI identity is read-only anyway.
+on:
+  pull_request:
+    paths:
+      - "terraform/**"
+      - ".github/workflows/terraform-plan.yml"
+
+permissions:
+  contents: read
+  id-token: write # OIDC token for Workload Identity Federation (A2), no stored key
+
+concurrency:
+  group: terraform-plan-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: terraform/envs/poc
+    env:
+      # Repository variables (not secrets: none of these is a credential).
+      TF_VAR_project_id: ${{ vars.GCP_PROJECT_ID }}
+      TF_VAR_region: ${{ vars.GCP_REGION || 'europe-west1' }}
+      TF_VAR_candidate_name: ${{ vars.CANDIDATE_NAME }}
+      TF_VAR_state_bucket: ${{ vars.TF_STATE_BUCKET }}
+      TF_VAR_github_repository_id: ${{ github.repository_id }}
+      TF_IN_AUTOMATION: "true"
+    steps:
+      - uses: actions/checkout@v4
+
+      - id: auth
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_CI_SA }}
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.11.4"
+          terraform_wrapper: false
+
+      - name: Image tag = PR head commit (what would be deployed if merged)
+        run: echo "TF_VAR_image_tag=${PR_SHA::7}" >> "$GITHUB_ENV"
+        env:
+          PR_SHA: ${{ github.event.pull_request.head.sha }}
+
+      - name: terraform fmt
+        run: terraform fmt -check -recursive ../..
+
+      - name: terraform init
+        run: terraform init -input=false -backend-config="bucket=${TF_VAR_state_bucket}" -backend-config="prefix=envs/poc"
+
+      - name: terraform validate
+        run: terraform validate -no-color
+
+      # -lock=false: the CI identity has read-only access to the state bucket and cannot write the lock.
+      - name: terraform plan
+        run: |
+          set -o pipefail
+          terraform plan -input=false -lock=false -no-color | tee plan.txt
+          {
+            echo "## terraform plan"
+            echo '```'
+            tail -c 60000 plan.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
