@@ -21,13 +21,13 @@ help:
 
 bootstrap: ## Create the state bucket (local state, deployer's own credentials)
 	terraform -chdir=$(TF_BOOT) init -input=false
-	terraform -chdir=$(TF_BOOT) apply -input=false -var project_id=$(PROJECT_ID) -var region=$(REGION)
+	terraform -chdir=$(TF_BOOT) apply -var project_id=$(PROJECT_ID) -var region=$(REGION)
 
 init: ## Init the root against the GCS backend
 	$(TF) init -input=false -backend-config=bucket=$(STATE_BUCKET) -backend-config=prefix=envs/poc
 
 base: ## Enable APIs and create Artifact Registry (needed before the first image)
-	$(TF) apply -input=false $(TF_VARS) -target=module.project_services -target=module.artifact_registry
+	$(TF) apply $(TF_VARS) -target=module.project_services -target=module.artifact_registry
 
 check-clean:
 	@if [ -n "$$(git status --porcelain)" ]; then \
@@ -46,7 +46,7 @@ image-docker: check-clean ## Fallback (Cloud Build failing >10 min): local docke
 	docker push "$$REPO/health:$(TAG)"
 
 deploy: ## Full apply, running image $(TAG)
-	$(TF) apply -input=false $(TF_VARS)
+	$(TF) apply $(TF_VARS)
 
 smoke: ## Assert GET /health: five keys in order, db/secret ok, commit and region match
 	URL="$$($(TF) output -raw health_url)"; \
@@ -58,11 +58,11 @@ smoke: ## Assert GET /health: five keys in order, db/secret ok, commit and regio
 	  && echo "SMOKE OK" || { echo "SMOKE FAILED"; exit 1; }
 
 destroy: ## Tear down the root stack (C10)
-	$(TF) destroy -input=false $(TF_VARS)
+	$(TF) destroy $(TF_VARS)
 
 destroy-bootstrap: ## Then remove the state bucket (empties versioned objects)
-	terraform -chdir=$(TF_BOOT) apply -input=false -var project_id=$(PROJECT_ID) -var region=$(REGION) -var force_destroy=true
-	terraform -chdir=$(TF_BOOT) destroy -input=false -var project_id=$(PROJECT_ID) -var region=$(REGION) -var force_destroy=true
+	terraform -chdir=$(TF_BOOT) apply -var project_id=$(PROJECT_ID) -var region=$(REGION) -var force_destroy=true
+	terraform -chdir=$(TF_BOOT) destroy -var project_id=$(PROJECT_ID) -var region=$(REGION) -var force_destroy=true
 
 lock: ## Regenerate provider lock files for linux_amd64 + darwin_arm64
 	for d in $(TF_ENV) $(TF_BOOT); do \

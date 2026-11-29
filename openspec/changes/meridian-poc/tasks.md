@@ -11,23 +11,23 @@ CUT LINES:
 
 - [x] 1.1 Scratch config in `terraform/spike/` (git-ignored, removed after): `required_version = ">= 1.11"`; pin `hashicorp/google` (`~> MAJOR.MINOR`) and `hashicorp/random` (`~> 3.7`); `ephemeral "random_password"`; `google_secret_manager_secret` + version using `secret_data_wo` / `secret_data_wo_version`; with `terraform providers schema -json | jq`, confirm that `google_sql_user` exposes `password_wo` / `password_wo_version` and `google_secret_manager_secret_version` exposes `secret_data_wo` / `secret_data_wo_version` in the pinned version
 - [x] 1.1a Edition check: confirm the schema exposes `google_sql_database_instance.settings.edition` and accepts `ENTERPRISE`; write the `lifecycle.precondition` (shared-core `db-f1-*`/`db-g1-*` tier requires `ENTERPRISE`) and confirm `terraform plan` fails when the edition is changed to `ENTERPRISE_PLUS`. The API's acceptance of `db-f1-micro` + `ENTERPRISE` is proven at the first real apply (3.4), since creating an instance in the spike would cost about 10 minutes
-- [ ] 1.2 Apply the secret part with local state; `grep` the state file to confirm the generated value is absent
-- [ ] 1.3 Plan again impersonating a throwaway SA with `roles/viewer` only (no `secretAccessor`); confirm refresh of the secret version succeeds without `:access`
-- [ ] 1.4 Record the outcome and the exact verified google provider version in design D10, and use that constraint in every `versions.tf`; if 1.1 or 1.3 fails, switch to the D4 fallback now (C4 as written, CI gets state read + version accessor, documented gap); destroy spike and delete `terraform/spike/`
+- [x] 1.2 Apply the secret part with local state; `grep` the state file to confirm the generated value is absent
+- [x] 1.3 Plan again impersonating a throwaway SA with `roles/viewer` only (no `secretAccessor`); confirm refresh of the secret version succeeds without `:access`
+- [x] 1.4 Record the outcome and the exact verified google provider version in design D10, and use that constraint in every `versions.tf`; if 1.1 or 1.3 fails, switch to the D4 fallback now (C4 as written, CI gets state read + version accessor, documented gap); destroy spike and delete `terraform/spike/`
 
 ## 2. Bootstrap and project readiness (0:25–0:45)
 
 - [x] 2.1 `.gitignore` (`*.tfstate*`, `.terraform/`, `*.tfvars` except examples, `node_modules/`, `terraform/spike/`; must **not** ignore `.terraform.lock.hcl`), and the `terraform/` + `app/` directory skeleton
 - [x] 2.2 `terraform/bootstrap`: enable `storage`/`serviceusage`; state bucket (versioning, uniform access, PAP enforced, location `var.region`); output bucket name; `terraform.tfvars.example`
-- [ ] 2.3 Apply bootstrap with `gcloud auth application-default login` credentials; verify bucket settings with `gcloud storage buckets describe`; run `terraform providers lock -platform=linux_amd64 -platform=darwin_arm64` and commit `terraform/bootstrap/.terraform.lock.hcl`
-- [ ] 2.4 `modules/project-services` (Compute, Service Networking, SQL Admin, Secret Manager, Run, Artifact Registry, Cloud Build `cloudbuild.googleapis.com`, IAM, IAM Credentials, STS, Resource Manager; `disable_on_destroy = false`) and root `envs/poc` skeleton (`backend "gcs" {}`, providers, variables with EU validation); `make init` against the bucket; run `terraform providers lock -platform=linux_amd64 -platform=darwin_arm64` and commit `terraform/envs/poc/.terraform.lock.hcl`; apply services only and confirm `cloudbuild.googleapis.com` is enabled
+- [x] 2.3 Apply bootstrap with `gcloud auth application-default login` credentials; verify bucket settings with `gcloud storage buckets describe`; run `terraform providers lock -platform=linux_amd64 -platform=darwin_arm64` and commit `terraform/bootstrap/.terraform.lock.hcl`
+- [x] 2.4 `modules/project-services` (Compute, Service Networking, SQL Admin, Secret Manager, Run, Artifact Registry, Cloud Build `cloudbuild.googleapis.com`, IAM, IAM Credentials, STS, Resource Manager; `disable_on_destroy = false`) and root `envs/poc` skeleton (`backend "gcs" {}`, providers, variables with EU validation); `make init` against the bucket; run `terraform providers lock -platform=linux_amd64 -platform=darwin_arm64` and commit `terraform/envs/poc/.terraform.lock.hcl`; apply services only and confirm `cloudbuild.googleapis.com` is enabled
 
 ## 3. Network and private database (0:45–1:15; long apply, overlap with group 4 coding)
 
 - [x] 3.1 `modules/network`: custom VPC, subnet with Private Google Access and primary range `var.subnet_cidr` (default `10.10.0.0/24`; validation rejects anything smaller than `/26`, the Direct VPC egress minimum), `/20` `VPC_PEERING` range, service networking connection with `deletion_policy = "ABANDON"`; outputs
 - [x] 3.2 Root: `ephemeral "random_password" "db"`, `"api_token"`; variable `secret_version` (default 1)
 - [x] 3.3 `modules/database`: Cloud SQL `POSTGRES_16`, `edition = "ENTERPRISE"` (explicit; PG16+ defaults to Enterprise Plus, which rejects `db-f1-micro`) with the precondition from 1.1a, `ZONAL`, `var.db_tier`, `ipv4_enabled = false`, `private_network`, `ssl_mode = ENCRYPTED_ONLY`, `deletion_protection = false`, `depends_on` PSA; database; user with `password_wo` + `password_wo_version`; outputs `private_ip`, `db_name`, `db_user`
-- [ ] 3.4 Start `terraform apply` for network + database (≈10–15 min) and proceed to group 4 while it runs; afterwards confirm no public IP and `edition: ENTERPRISE` via `gcloud sql instances describe`
+- [x] 3.4 Start `terraform apply` for network + database **+ secrets + app SA in the same apply** (design D4 same-apply rule: the ephemeral value must reach Cloud SQL and Secret Manager in one run) (≈10–15 min) and proceed to group 4 while it runs; afterwards confirm no public IP and `edition: ENTERPRISE` via `gcloud sql instances describe`
 
 ## 4. Thin vertical slice: Cloud Run → Cloud SQL + Secret Manager (1:15–3:00)
 
