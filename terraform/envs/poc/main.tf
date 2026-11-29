@@ -119,5 +119,8 @@ module "github_wif" {
   github_repository_id = var.github_repository_id
   state_bucket         = var.state_bucket
 
+  artifact_repository_location = module.artifact_registry.repository_location
+  artifact_repository_name     = module.artifact_registry.repository_name
+
   depends_on = [module.project_services]
 }

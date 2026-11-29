@@ -1,5 +1,9 @@
+# Build context exclusions (docker build / Cloud Build / GitHub Actions).
 node_modules
 test
 npm-debug.log
+.git
+.gcloudignore
+cloudbuild.yaml
 Dockerfile
 .dockerignore

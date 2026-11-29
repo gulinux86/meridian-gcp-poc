@@ -17,6 +17,8 @@ resource "google_iam_workload_identity_pool_provider" "github" {
     "attribute.repository"    = "assertion.repository"
     "attribute.repository_id" = "assertion.repository_id"
     "attribute.ref"           = "assertion.ref"
+    # Combined attribute so one principalSet can require BOTH the repository ID and the branch.
+    "attribute.repository_id_ref" = "assertion.repository_id + ':' + assertion.ref"
   }
 
   # A2: only tokens from this repository (by numeric ID, so a recreated repo with the same name is rejected).
@@ -47,4 +49,27 @@ resource "google_storage_bucket_iam_member" "state_read" {
   bucket = var.state_bucket
   role   = "roles/storage.objectViewer"
   member = "serviceAccount:${google_service_account.ci.email}"
+}
+
+# ---------------------------------------------------------------------------
+# Image build identity for GitHub Actions: separate from the read-only plan SA.
+# Only workflows from this repository ID AND refs/heads/main can impersonate it.
+# ---------------------------------------------------------------------------
+resource "google_service_account" "build" {
+  account_id   = "${var.name_prefix}-gha-build"
+  display_name = "GitHub Actions image build (main only)"
+}
+
+resource "google_service_account_iam_member" "build_wif" {
+  service_account_id = google_service_account.build.name
+  role               = "roles/iam.workloadIdentityUser"
+  member             = "principalSet://iam.googleapis.com/${google_iam_workload_identity_pool.github.name}/attribute.repository_id_ref/${var.github_repository_id}:${var.build_ref}"
+}
+
+# Push rights on the one repository only; no project-level roles.
+resource "google_artifact_registry_repository_iam_member" "build_push" {
+  location   = var.artifact_repository_location
+  repository = var.artifact_repository_name
+  role       = "roles/artifactregistry.writer"
+  member     = "serviceAccount:${google_service_account.build.email}"
 }

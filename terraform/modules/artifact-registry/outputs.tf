@@ -10,3 +10,11 @@ output "build_service_account" {
 output "build_staging_bucket" {
   value = google_storage_bucket.build_staging.name
 }
+
+output "repository_name" {
+  value = google_artifact_registry_repository.this.repository_id
+}
+
+output "repository_location" {
+  value = google_artifact_registry_repository.this.location
+}

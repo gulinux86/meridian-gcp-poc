@@ -7,3 +7,8 @@ output "ci_service_account_email" {
   description = "Set as the GitHub repository variable GCP_CI_SA."
   value       = google_service_account.ci.email
 }
+
+output "build_service_account_email" {
+  description = "Set as the GitHub repository variable GCP_BUILD_SA."
+  value       = google_service_account.build.email
+}
