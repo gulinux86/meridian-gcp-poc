@@ -35,9 +35,12 @@ check-clean:
 	  git status --short; exit 1; \
 	fi
 
-image: check-clean ## Build and push with Cloud Build, tagged with the short commit SHA
+image: check-clean ## Build and push with Cloud Build (dedicated build SA), tagged with the short commit SHA
 	gcloud builds submit app --project=$(PROJECT_ID) --region=$(REGION) \
-	  --tag "$$($(TF) output -raw repository_url)/health:$(TAG)"
+	  --config=app/cloudbuild.yaml \
+	  --substitutions=_IMAGE="$$($(TF) output -raw repository_url)/health:$(TAG)" \
+	  --service-account="$$($(TF) output -raw build_service_account)" \
+	  --gcs-source-staging-dir="gs://$$($(TF) output -raw build_staging_bucket)/source"
 
 image-docker: check-clean ## Fallback (Cloud Build failing >10 min): local docker build + push, same tag
 	REPO="$$($(TF) output -raw repository_url)"; \

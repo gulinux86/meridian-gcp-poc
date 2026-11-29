@@ -33,7 +33,7 @@ CUT LINES:
 
 - [x] 4.1 `modules/secrets`: two secrets (user-managed replication in `var.region`), versions with `secret_data_wo` + `secret_data_wo_version`, per-secret `secretAccessor` for `var.accessor_member`; outputs secret IDs
 - [x] 4.2 Root: app service account + `roles/logging.logWriter`; wire `secrets` with the app SA and the same ephemeral values used by `database`
-- [x] 4.3 `modules/artifact-registry`: Docker repo in `var.region`; output repo URL
+- [x] 4.3 `modules/artifact-registry`: Docker repo in `var.region`; output repo URL; dedicated build SA + Terraform-managed staging bucket (D6, added after the first `make image` failed on the default compute SA), `app/cloudbuild.yaml`, `app/.gcloudignore`
 - [x] 4.4 App: `app/package.json` (Express, `pg`, `@google-cloud/secret-manager`), `src/secrets.js`, `src/db.js` (pool max 2, `password` as a function returning the latest value read, ssl, 3 s connection/query timeouts), `src/secrets.js` calls with a 3 s timeout, `src/server.js` (`GET /health`: read both secrets in parallel on every request, then `SELECT 1`, per design D5; fixed key order, 404 otherwise, JSON logs without secret values, `PORT` default 8080)
 - [ ] 4.5 `app/Dockerfile` (multi-stage `node:22-slim`, `npm ci --omit=dev`, non-root `node` user) and `.dockerignore`; `docker build` locally and `curl localhost:8080/health` → shape correct with `db`/`secret` = `error`
 - [x] 4.6 `modules/cloud-run`: v2 service, app SA, image `<repo>/health:<image_tag>`, Direct VPC egress `PRIVATE_RANGES_ONLY`, env vars per D2, min 1 / max 2 (min 1 until the review is over; cost in D2), `allUsers` invoker; output URL. Root outputs `service_url`, `health_url`

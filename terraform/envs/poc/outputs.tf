@@ -31,3 +31,11 @@ output "ci_service_account" {
   description = "GitHub repository variable GCP_CI_SA."
   value       = try(module.github_wif[0].ci_service_account_email, null)
 }
+
+output "build_service_account" {
+  value = module.artifact_registry.build_service_account
+}
+
+output "build_staging_bucket" {
+  value = module.artifact_registry.build_staging_bucket
+}

@@ -1,0 +1,9 @@
+# Used by `make image`. Runs as the dedicated build SA (--service-account); a custom SA
+# requires an explicit logging option, so logs go to Cloud Logging only.
+steps:
+  - name: gcr.io/cloud-builders/docker
+    args: ["build", "-t", "${_IMAGE}", "."]
+images:
+  - "${_IMAGE}"
+options:
+  logging: CLOUD_LOGGING_ONLY

@@ -1,0 +1,5 @@
+# Files not uploaded by `gcloud builds submit` (npm ci runs inside the image build).
+.gcloudignore
+node_modules/
+test/
+npm-debug.log

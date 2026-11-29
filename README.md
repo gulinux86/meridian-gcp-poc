@@ -47,7 +47,7 @@ $ curl -s https://<service-url>/health
 | `terraform/modules/network` | VPC, subnet, private services access |
 | `terraform/modules/database` | Cloud SQL instance, database, user (`password_wo`) |
 | `terraform/modules/secrets` | Two secrets, write-only versions, per-secret IAM |
-| `terraform/modules/artifact-registry` | Docker repository |
+| `terraform/modules/artifact-registry` | Docker repository, dedicated build SA, build staging bucket |
 | `terraform/modules/cloud-run` | Cloud Run service, public invoker |
 | `terraform/modules/github-wif` | WIF pool/provider, read-only CI service account |
 | `terraform/envs/poc/` | Root: GCS backend, ephemeral secrets, app SA, wiring |
@@ -103,6 +103,7 @@ make smoke       # asserts the five keys, db/secret = ok, commit = HEAD, region
 ```bash
 make destroy             # root stack
 make destroy-bootstrap   # then the state bucket (empties its versions)
+gcloud storage rm -r gs://<project>_cloudbuild   # left by the first, failed Cloud Build attempt (not Terraform-managed)
 ```
 
 ## Design choices
@@ -137,7 +138,7 @@ ASSUMPTIONS.md is not rewritten. Deviations are recorded here, following that fi
      - Planning as that identity still refreshed the secret version with `No changes`.
    - **Result:** the CI service account reads state but can't read any secret.
 2. **Database and secrets must be applied together.** An ephemeral value is regenerated on every run, so the Cloud SQL user and the `db-password` secret must receive it in the same apply. The first deployment therefore created network, database and secrets in one targeted apply. If they ever diverge, increasing `secret_version` resets both.
-3. **`gcloud builds submit` creates a source staging bucket** (`<project>_cloudbuild`) outside Terraform. It's a Cloud Build implementation detail, not application infrastructure. In production I would give the build a Terraform-managed staging bucket, or build in CI.
+3. **Image builds use a dedicated service account.** This wasn't in the plan: the first `make image` failed because Cloud Build ran as the Compute Engine default SA, which couldn't read the uploaded source. Rather than widen that default identity, Terraform now creates `meridian-poc-build`. It has only `logging.logWriter`, `artifactregistry.writer` on the repository, and read access to a Terraform-managed staging bucket. The failed attempt had already auto-created a `<project>_cloudbuild` bucket. It's not managed by Terraform and is removed manually at teardown (`gcloud storage rm -r gs://<project>_cloudbuild`).
 <!-- DEVIATIONS: add any further deviation found during deployment -->
 
 ## Not in the PoC: production recommendations
