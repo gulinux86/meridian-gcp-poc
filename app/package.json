@@ -1,0 +1,19 @@
+{
+  "name": "meridian-health",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Meridian PoC: GET /health proving live Cloud SQL and Secret Manager access",
+  "main": "src/server.js",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test test/app.test.js"
+  },
+  "dependencies": {
+    "@google-cloud/secret-manager": "^6.1.0",
+    "express": "^4.21.2",
+    "pg": "^8.13.1"
+  }
+}
