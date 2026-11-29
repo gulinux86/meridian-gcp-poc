@@ -6,10 +6,17 @@ Decisions taken before any design are in [ASSUMPTIONS.md](ASSUMPTIONS.md), and t
 
 ## Result
 
+Live URL: https://meridian-poc-health-yd3azlduma-ew.a.run.app/health
+
+Response returned by `make smoke TAG=ec3fb55`, run against the deployed service (image tag `ec3fb55`, region `europe-west1`):
+
 ```
-$ curl -s https://<service-url>/health
-<!-- RESULT: filled in after `make smoke` -->
+$ make smoke TAG=ec3fb55
+{"candidate":"Gustavo Nogueira","commit":"ec3fb55","region":"europe-west1","db":"ok","secret":"ok"}
+SMOKE OK
 ```
+
+The smoke check asserts exactly these five keys in this order, `db` and `secret` equal to `ok`, `commit` equal to the tag, and `region` equal to the Terraform `region` output.
 
 ## Architecture
 
