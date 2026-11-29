@@ -44,3 +44,8 @@ output "gha_build_service_account" {
   description = "GitHub repository variable GCP_BUILD_SA."
   value       = try(module.github_wif[0].build_service_account_email, null)
 }
+
+output "gha_apply_service_account" {
+  description = "GitHub repository variable GCP_APPLY_SA."
+  value       = try(google_service_account.gha_apply[0].email, null)
+}
