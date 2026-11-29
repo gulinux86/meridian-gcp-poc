@@ -1,0 +1,125 @@
+name: terraform-apply
+
+# CD (change add-cd-apply): build image -> saved plan (read-only SA) -> human approval -> apply that
+# exact plan (apply SA) -> smoke. Keyless: every job authenticates through WIF; no secrets are used.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "terraform/**"
+      - "app/**"
+      - ".github/workflows/terraform-apply.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write # OIDC token for Workload Identity Federation
+
+# One group for every run: applies never overlap, and a running run is never cancelled.
+concurrency:
+  group: terraform-apply
+  cancel-in-progress: false
+
+env:
+  TF_VERSION: "1.17.2" # plan and apply must use the same Terraform version
+  TF_IN_AUTOMATION: "true"
+  BACKEND_PREFIX: envs/poc
+
+jobs:
+  # Tag = first 7 characters of the commit SHA; the build SA is limited to refs/heads/main.
+  image:
+    uses: ./.github/workflows/build-image.yml
+
+  plan:
+    needs: image
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: terraform/envs/poc
+    env:
+      # Same inputs as terraform-plan.yml; a saved plan fixes them, apply cannot take -var.
+      TF_VAR_project_id: ${{ vars.GCP_PROJECT_ID }}
+      TF_VAR_region: ${{ vars.GCP_REGION || 'europe-west1' }}
+      TF_VAR_candidate_name: ${{ vars.CANDIDATE_NAME }}
+      TF_VAR_state_bucket: ${{ vars.TF_STATE_BUCKET }}
+      TF_VAR_github_repository_id: ${{ github.repository_id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_CI_SA }} # read-only
+
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
+
+      - name: Image tag = this commit
+        run: echo "TF_VAR_image_tag=${GITHUB_SHA::7}" >> "$GITHUB_ENV"
+
+      - name: terraform init
+        run: terraform init -input=false -backend-config="bucket=${TF_VAR_state_bucket}" -backend-config="prefix=${BACKEND_PREFIX}"
+
+      # -lock=false: the read-only SA cannot write the lock object. The apply job takes the lock.
+      - name: terraform plan
+        run: terraform plan -input=false -lock=false -no-color -out=tfplan
+
+      # This summary is what the reviewer reads before approving the production deployment.
+      - name: Plan to job summary
+        run: |
+          {
+            echo "## terraform plan (${GITHUB_SHA::7})"
+            echo '```'
+            terraform show -no-color tfplan | tail -c 60000
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # Public repository: treat the artifact as public. It holds no secret values (ephemeral and
+      # write-only values are not stored in plan files), only configuration and input variables.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tfplan
+          path: terraform/envs/poc/tfplan
+          retention-days: 1
+          if-no-files-found: error
+
+  apply:
+    needs: plan
+    runs-on: ubuntu-latest
+    environment: production # required reviewer; deployments from main only
+    defaults:
+      run:
+        working-directory: terraform/envs/poc
+    env:
+      TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_APPLY_SA }}
+
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
+
+      - name: terraform init
+        run: terraform init -input=false -backend-config="bucket=${TF_STATE_BUCKET}" -backend-config="prefix=${BACKEND_PREFIX}"
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: tfplan
+          path: terraform/envs/poc
+
+      # Applies the reviewed plan file and nothing else; no re-plan, no -var.
+      - name: terraform apply (saved plan)
+        run: terraform apply -input=false -no-color tfplan
+
+      # Same checks as a local `make smoke`, expecting the commit this run deployed.
+      - name: Smoke
+        working-directory: .
+        run: make smoke TAG="${GITHUB_SHA::7}"
